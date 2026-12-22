@@ -1,0 +1,7 @@
+{
+  "adsTxt": "",
+  "slots": {
+    "home": { "sponsor": "Example Bakery", "text": "New Year cakes, delivered tonight", "url": "https://example.com" },
+    "tombala": { "width": 300, "height": 250, "html": "<!-- paste the banner snippet from your ad network here -->" }
+  }
+}
