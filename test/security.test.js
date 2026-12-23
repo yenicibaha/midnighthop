@@ -16,7 +16,7 @@ const frame = (o, op = 1) => { const b = Buffer.isBuffer(o) ? o : Buffer.from(ty
 
 test('filter: disguised links, contacts, insults and staff names are caught', () => {
   for (const s of ['si\u200Bktir', 's i k t i r', 'fu\u00ADck', 'ｓｐａｍ．ｃｏｍ', 'spam (dot) com', 'free bit.ly/abc', 'сunt', 't.me/abc', 'HTTPS://x.y', '+90\u200B532 111 22 33', '\u200B\u200B']) assert.throws(() => clean(s), undefined, JSON.stringify(s));
-  for (const s of ['Admin', 'ADM1N', 'Moderatör'.replace('ö', 'o'), 'MidnightHop Team', 'b o t']) assert.throws(() => nickname(s), undefined, s);
+  for (const s of ['Admin', 'ADM1N', 'Moderatör'.replace('ö', 'o'), 'NewYearCup Team', '23.59 Party', '2359party', 'MidnightHop Team', 'b o t']) assert.throws(() => nickname(s), undefined, s);
   for (const s of ['👨‍👩‍👧 mutlu yıllar', 'Привет из Москвы', 'Καλή χρονιά', 'あけましておめでとう', 'a b c d', 'I am in love', 'Saat 12.30 gibi', 'Bence de. Tabii']) assert.doesNotThrow(() => clean(s), s);
   assert.ok(clean('a' + '\u0301'.repeat(80)).length < 6);
 });
@@ -82,4 +82,8 @@ test('campaign counts: only totals, bounded, admin only', async t => {
   const { app, base } = await boot(t), a = client(base, '10.7.7.7'); await a('visit', { src: 'tt-chain' }); await a('visit', { src: '<script>' }); await a('join', { nick: 'Ayla', cc: 'TR', age: true, src: 'tt-chain' });
   assert.equal((await a('admin/stats')).s, 403); const { sources } = await a('admin/stats', undefined, { 'x-admin-token': 'secret-admin' }), r = sources.find(x => x.src === 'tt-chain'); assert.equal(r.visits, 1); assert.equal(r.joins, 1); assert.ok(sources.every(x => /^[a-z0-9-]+$/.test(x.src)));
   for (let i = 0; i < 260; i++) await client(base, '3.3.3.' + i % 250)('visit', { src: 'x' + i }); assert.ok(app.db.get('SELECT count(*) n FROM sources').n <= 202);
+});
+test('match chat is not readable or writable from outside', async t => {
+  const { app, base } = await boot(t), a = await join(base, 'Ayla', 'TR'); app.db.run('INSERT INTO chat(room,uid,nick,cc,text,t) VALUES(?,?,?,?,?,?)', 'M:ABCDE:TR', 'x', 'Ken', 'JP', 'takim sirri', Date.now());
+  for (const r of ['M:ABCDE:TR', 'M:ABCDE', 'm:abcde:tr']) { const g = await a('chat?room=' + encodeURIComponent(r)); assert.ok(g.s >= 400, r); assert.ok(!JSON.stringify(g).includes('sirri')); assert.ok((await a('chat', { room: r, text: 'selam' })).s >= 400); assert.ok(!(await (await fetch(base + '/api/stream?ch=' + encodeURIComponent('chat:' + r), { headers: { cookie: a.ck }, signal: AbortSignal.timeout(400) })).text().catch(() => '')).includes('sirri')); }
 });

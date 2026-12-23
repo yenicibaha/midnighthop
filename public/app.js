@@ -5,7 +5,8 @@ import { cover, poster } from './art.js';
 import { mountGlobe } from './globe.js';
 import { dotClock } from './dots.js';
 import { skyView, celebrate } from './sky.js';
-import { arenaView, ARENA, mosaic, shelf, card } from './arena.js';
+import { arenaView, ARENA, mosaic, shelf, card, mtag } from './arena.js';
+import { mountPreviews } from './preview.js';
 
 const SOLO = ['grapes', 'stop', 'merge', 'wheel', 'knowme', 'fortune'];
 const ICON = { grapes: '🍇', stop: '⏱️', merge: '🎁', wheel: '🎡', knowme: '💬', fortune: '🔮', tombala: '🎱', cup: '🏆' };
@@ -38,8 +39,9 @@ async function render() {
   try { v = await (VIEWS[a] ?? VIEWS.lost)(b, c); } catch (e) { if (n !== seq) return; if (e.code !== 'join') oops(e); v = VIEWS.lost(); }
   if (n !== seq || !v) return;
   const root = $('#view'); put(root, v.html); cur = { off: [], on: v.on, resync: v.resync, act: v.act }; listen(v.ch);
-  document.title = [$('h1', root)?.textContent ?? { cup: t('cupH'), t: t('g_tombala'), tv: t('g_tombala') }[location.pathname.split('/')[1]], 'MidnightHop'].filter(Boolean).join(' · ');
+  document.title = [$('h1', root)?.textContent ?? { cup: t('cupH'), t: t('g_tombala'), tv: t('g_tombala') }[location.pathname.split('/')[1]], '23.59 PARTY'].filter(Boolean).join(' · ');
   try { const f = await v.mount?.(root); if (n !== seq) return f?.(); cur.off.push(f); } catch (e) { oops(e); }
+  cur.off.push(mountPreviews(root));
   fillAds();
 }
 const ICONS = {
@@ -56,7 +58,7 @@ function chrome(a) {
   document.documentElement.lang = LANGS[li].slice(0, 2); $('#find').placeholder = t('findG'); $('#find').setAttribute('aria-label', t('findG')); $('#left').hidden = a === ''; $('#seek').setAttribute('aria-label', t('findG')); document.body.dataset.v = a || 'home'; document.body.classList.remove('seeking');
   $('#lang').textContent = LANGS[1 - li].slice(0, 2).toUpperCase(); $('#lang').setAttribute('aria-label', 'Language');
   put($('#who'), S.me ? html`${flag(S.me.cc)} <span>${S.me.nick}</span>` : t('signin')); $('#who').className = S.me ? 'alt' : '';
-  put($('#foot'), html`<span>${t('fun')}</span><a href="/privacy">${t('privacy')}</a><button data-act="adPref">${t('adPref')}</button><button data-act="lang" class="flang">${LANGS[1 - li].startsWith('tr') ? 'Türkçe' : 'English'}</button>`);
+  put($('#foot'), html`<b>2359.party</b><span>${t('fun')}</span><a href="/privacy">${t('privacy')}</a><button data-act="adPref">${t('adPref')}</button><button data-act="lang" class="flang">${LANGS[1 - li].startsWith('tr') ? 'Türkçe' : 'English'}</button>`);
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="/"]');
@@ -90,7 +92,8 @@ $('#who').onclick = async () => { if (await profile()) render(); };
 }
 
 // --- shared pieces ---
-const partyCards = () => PARTY.map(k => card(k, path(k), t('g_' + k, { y: Y() }), t('d_' + k)));
+const PTAG = { tombala: 'tagLive', sky: 'tagParty', cup: 'tagCup' };
+const partyCards = () => PARTY.map(k => card(k, path(k), t('g_' + k, { y: Y() }), t('d_' + k), mtag(PTAG[k] ?? 'tagSolo')));
 // Local midnight comes from the device clock's own time zone, so travellers see the right countdown.
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localMidnight = () => new Date(Y(), 0, 1).getTime();
@@ -125,10 +128,10 @@ const VIEWS = {
     return {
       ch: ['sky'], on: e => { if (e.ch !== 'sky') return; e.type === 'arc' ? G?.arc(e.a, e.b) : G?.burst(e.cc); },
       html: html`<div class="lead"><section class="hero"><div class="globe" role="img" aria-label="${t('globeA')}"></div><div class="heroin"><h1 data-h></h1><div class="dotclock" role="timer"></div><div data-arr></div>
-        <div class="row"><a class="btn" href="/arena/random">${t('playNow')}</a><button class="alt" data-act="inviteSite">${t('invite')}</button></div></div>
+        <div class="row"><a class="btn" href="/arena/random/match">${t('quickPlay')}</a><a class="btn alt" href="/arena/random">${t('countryPlay')}</a><a class="btn alt" href="/arena/chain/private">${t('friendsPlay')}</a></div></div>
         <div class="herofoot"><button class="link" data-act="tour">${t('tour')}</button><span class="ghud" data-gh hidden></span><span class="ghud" data-gp hidden></span></div></section>
-        <a class="tile xl" href="/tombala">${cover('tombala', 1)}<span class="nm">${t('g_tombala')}</span></a><a class="tile xl" href="/sky">${cover('sky', 1)}<span class="nm">${t('g_sky')}</span></a></div>
-        <section class="posters" aria-label="${t('picks')}"><h2>${t('picks')}</h2><div class="reel">${[['chain', '/arena/chain', 'a_chain', 'ad_chain'], ['tombala', '/tombala', 'g_tombala', 'd_tombala'], ['bridge', '/arena/bridge', 'a_bridge', 'ad_bridge'], ['sky', '/sky', 'g_sky', 'd_sky'], ['melt', '/arena/melt', 'a_melt', 'ad_melt']].map(([k, h, n, d]) => html`<a class="poster" href="${h}">${poster(k)}<span class="ptx"><b>${t(n)}</b><span>${t(d)}</span><i class="btn">${t('playS')}</i></span></a>`)}</div></section>
+        <a class="tile xl" href="/tombala">${cover('tombala', 1)}${mtag('tagLive')}<span class="nm">${t('g_tombala')}<span class="sub">${t('d_tombala')}</span></span></a><a class="tile xl" href="/sky">${cover('sky', 1)}${mtag('tagParty')}<span class="nm">${t('g_sky')}<span class="sub">${t('d_sky')}</span></span></a></div>
+        <section class="posters" aria-label="${t('picks')}"><h2>${t('picks')}</h2><div class="reel">${[['chain', '/arena/chain', 'a_chain', 'ad_chain'], ['tombala', '/tombala', 'g_tombala', 'd_tombala'], ['bridge', '/arena/bridge', 'a_bridge', 'ad_bridge'], ['sky', '/sky', 'g_sky', 'd_sky'], ['melt', '/arena/melt', 'a_melt', 'ad_melt']].map(([k, h, n, d]) => html`<a class="poster" href="${h}"${ARENA.includes(k) ? html` data-prev="${k}"` : ''}>${poster(k)}<span class="ptx"><b>${t(n)}</b><span>${t(d)}</span><i class="btn">${t('playS')}</i></span></a>`)}</div></section>
         <section class="gap stack"><div class="row between"><h2>${t('arena')}</h2><a class="more" href="/arena">${t('allG')}</a></div>${mosaic(D)}</section>
         <div class="gap">${shelf(t('catParty'), partyCards())}</div>
         <section class="gap"><h2>${t('hopTitle')}</h2><p class="dim">${!next ? t('hopDone', { y: Y() }) : n ? t('hopNow', { n, y: Y(), c: cname(next.cc) }) : t('hopNote', { c: cname(first[0].cc) })}</p>${hopLine()}</section>

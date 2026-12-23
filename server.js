@@ -23,6 +23,7 @@ class Http extends Error { constructor(status, code) { super(code); this.status 
 const fail = (status, code) => { throw new Http(status, code); };
 
 export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), interval = Number(process.env.CUP_INTERVAL_MIN || 10) * 60000, adminToken = process.env.ADMIN_TOKEN, adsPath = path.join(ROOT, 'ads.json') } = {}) {
+  const BOOT = Date.now().toString(36);
   if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = openStore(dbPath), rooms = new Map(), quals = new Map(), streams = new Map(), reporters = new Map(), perIp = new Map();
   // Open connections per address: generous for a shared network, too few to exhaust the server.
@@ -46,6 +47,8 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
     },
   });
   const arena = new Arena({
+    // Match messages are kept a week so reports can be checked. Nobody outside the match can read them.
+    onChat: (room, u, text) => Number(db.run('INSERT INTO chat(room,uid,nick,cc,text,t) VALUES(?,?,?,?,?,?)', room, u.id, u.nick, u.cc, text, now()).lastInsertRowid),
     onResult(rows) { for (const r of rows) db.run('INSERT INTO arena(cc,pts,gold,played) VALUES(?1,?2,?3,1) ON CONFLICT(cc) DO UPDATE SET pts=pts+?2,gold=gold+?3,played=played+1', r.cc, r.pts, +(r.place === 1)); emit('arena', { type: 'result' }); },
   });
   let skyBudget = 30; const skyTick = setInterval(() => { skyBudget = Math.min(30, skyBudget + 6); }, 250);
@@ -57,7 +60,9 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
       if (Date.now() - r.touched > 3 * HOUR) rooms.delete(r.code);
     }
   }, 250);
+  let swept = 0;
   const beat = setInterval(() => {
+    if (Date.now() - swept > HOUR) { swept = Date.now(); db.run("DELETE FROM chat WHERE room LIKE 'M:%' AND t<?", now() - 7 * 24 * HOUR); }
     for (const set of streams.values()) for (const s of set) if (s.main === set) s.res.write(': beat\n\n');
     for (const [k, q] of quals) if (now() - q.asked > 10 * 60000) quals.delete(k);
   }, 20000);
@@ -77,7 +82,7 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
   const table = { chat: 'chat', greeting: 'greetings', post: 'posts' };
   const tally = (raw, col) => { const src = typeof raw === 'string' && /^[a-z0-9-]{1,24}$/.test(raw) ? raw : 'direct', day = new Date().toISOString().slice(0, 10); if (!db.get('SELECT 1 FROM sources WHERE day=? AND src=?', day, src) && db.get('SELECT count(*) n FROM sources WHERE day=?', day).n > 200) return; db.run(`INSERT INTO sources(day,src,${col}) VALUES(?,?,1) ON CONFLICT(day,src) DO UPDATE SET ${col}=${col}+1`, day, src); };
   const isAdmin = (req, ip) => adminToken && limit('adm' + ip, 60, 60000) && timingSafeEqual(sha(req.headers['x-admin-token'] ?? ''), sha(adminToken));
-  const hide = (kind, id) => { db.run(`UPDATE ${table[kind]} SET hidden=1 WHERE id=?`, id); if (kind === 'chat') { const m = db.get('SELECT room FROM chat WHERE id=?', id); if (m) emit('chat:' + m.room, { type: 'hide', id }); } };
+  const hide = (kind, id) => { db.run(`UPDATE ${table[kind]} SET hidden=1 WHERE id=?`, id); if (kind === 'chat') { const m = db.get('SELECT room FROM chat WHERE id=?', id); if (m?.room.startsWith('M:')) arena.hide(id); else if (m) emit('chat:' + m.room, { type: 'hide', id }); } };
 
   // --- API: [needs user, handler] ---
   const api = {
@@ -271,17 +276,17 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
 
   // Link previews in WhatsApp and similar apps need the title in the HTML itself.
   function page(req, res, p) {
-    let title = `MidnightHop: New Year ${targetYear()}, everywhere at once`, desc = 'Count down with the whole world. Play tombala, meet 240+ countries, win the Country Cup.';
+    let title = `23.59 PARTY | New Year Cup ${targetYear()}`, desc = 'Count down with the whole world. Play tombala, meet 240+ countries, win the Country Cup.';
     const [, k, id] = p.split('/');
-    if (['t', 'tv'].includes(k)) { const r = rooms.get(id); if (r) { title = `${r.hostName} saved you a tombala card 🎱`; desc = `Table ${r.code} on MidnightHop. Free, no install.`; } }
+    if (['t', 'tv'].includes(k)) { const r = rooms.get(id); if (r) { title = `${r.hostName} saved you a tombala card 🎱`; desc = `Table ${r.code} at 23.59 PARTY. Free, no install.`; } }
     if (k === 'sky') { title = 'One sky for the whole world 🎆'; desc = 'Launch a firework. Everyone on Earth sees it, live.'; }
-    if (k === 'arena') { title = id === 'chain' ? '⛓️ Your country is chained together. Can you make it?' : '🌍 Country balls, 15 mini-games, one winner'; desc = 'Teams are picked by nationality. Free, in the browser, no install.'; }
+    if (k === 'arena') { title = id === 'chain' ? '⛓️ Your country is chained together. Can you make it?' : '🌍 Country balls, 15 mini-games, one winner'; desc = 'Play for your country or team up with friends. Free, in the browser, no install.'; const r = id === 'r' && arena.rooms.get(p.split('/')[3]), h = r?.priv && r.members.get(r.host)?.user.nick; if (h) title = r.mode === 'crew' ? `⛓️ ${h} wants you on the team` : `⚔️ ${h} challenges you`; }
     if (['gift', 'knowme'].includes(k) && id) {
       const l = db.get('SELECT body FROM links WHERE id=? AND kind=?', id, k), b = l && JSON.parse(l.body);
       if (b) title = k === 'gift' ? `🎁 ${b.to}, ${b.from} left you a gift` : `How well do you know ${b.from}?`;
     }
     const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http', host = /^[\w.:-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost';
-    const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replaceAll('{{title}}', () => esc(title)).replaceAll('{{desc}}', () => esc(desc)).replaceAll('{{origin}}', () => esc(process.env.ORIGIN ?? `${proto}://${host}`));
+    const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replaceAll('{{title}}', () => esc(title)).replaceAll('{{desc}}', () => esc(desc)).replaceAll('{{origin}}', () => esc(process.env.ORIGIN ?? `${proto}://${host}`)).replace('/style.css"', `/style.css?v=${BOOT}"`).replace('/app.js"', `/app.js?v=${BOOT}"`);
     res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', 'Content-Security-Policy': CSP }); res.end(html);
   }
 
@@ -314,7 +319,7 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
       const f = path.join(PUB, path.normalize(p));
       if (f.startsWith(PUB + path.sep) && path.extname(f) && path.extname(f) !== '.html') {
         if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-        const st = fs.statSync(f), tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, h = { 'Content-Type': MIME[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': f.endsWith('.webp') ? 'public, max-age=86400' : 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+        const st = fs.statSync(f), tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, imm = f.endsWith('.webp') || f.endsWith('three.js'), h = { 'Content-Type': MIME[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': imm ? 'public, max-age=86400' : 'no-cache, no-store, must-revalidate', ...(imm ? {} : { 'CDN-Cache-Control': 'no-store' }), ETag: tag, Vary: 'Accept-Encoding' };
         if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end(); }
         const text = /\.(js|css|svg)$/.test(f) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''); if (!text) { res.writeHead(200, h); return fs.createReadStream(f).pipe(res); }
         if (zipped.get(f)?.tag !== tag) zipped.set(f, { tag, body: gzipSync(fs.readFileSync(f)) }); res.writeHead(200, { ...h, 'Content-Encoding': 'gzip' }); return res.end(zipped.get(f).body);
@@ -341,5 +346,5 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4027);
-  createApp().server.listen(port, () => console.log(`MidnightHop on http://localhost:${port}`));
+  createApp().server.listen(port, () => console.log(`23.59 PARTY on http://localhost:${port}`));
 }

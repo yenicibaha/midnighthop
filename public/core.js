@@ -71,26 +71,27 @@ export async function fillAds(ask = false) {
 }
 
 // Reusable chat panel.
-const blockedSet = () => { try { return new Set(JSON.parse(localStorage.blocked ?? '[]')); } catch { return new Set(); } };
+export const blockedSet = () => { try { return new Set(JSON.parse(localStorage.blocked ?? '[]')); } catch { return new Set(); } };
+export const chatLine = m => (blockedSet().has(m.uid) ? '' : html`<li data-id="${m.id ?? ''}" class="${m.uid === S.me?.id ? 'me' : ''}">${flag(m.cc)} <b>${m.nick}</b> ${m.q == null ? m.text : t('q' + m.q)} ${m.uid !== S.me?.id && html`${m.id && html`<button class="mini" data-rep="${m.id}" title="${t('report')}" aria-label="${t('report')}">⚑</button>`}<button class="mini" data-blk="${m.uid}" title="${t('block')}" aria-label="${t('block')}">⊘</button>`}</li>`);
+export async function chatTools(e, onBlock) {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.rep) { if (!(await needMe())) return; await api('report', { kind: 'chat', id: +b.dataset.rep }); b.closest('li').remove(); toast(t('reported')); }
+    else if (b.dataset.blk) { const s = blockedSet(); s.add(b.dataset.blk); try { localStorage.blocked = JSON.stringify([...s]); } catch {} toast(t('blocked')); onBlock(); }
+  } catch (x) { oops(x); }
+}
 export const chatBox = (side = '') => html`<section class="chat ${side}"><ol aria-live="polite"></ol><form><input name="text" maxlength="240" autocomplete="off" placeholder="${t('say')}" aria-label="${t('say')}" required><button>${t('send')}</button></form></section>`;
 export async function mountChat(el, room) {
   const ol = $('ol', el), form = $('form', el);
-  const line = m => (blockedSet().has(m.uid) ? '' : html`<li data-id="${m.id}" class="${m.uid === S.me?.id ? 'me' : ''}">${flag(m.cc)} <b>${m.nick}</b> ${m.text} ${m.uid !== S.me?.id && html`<button class="mini" data-rep="${m.id}" title="${t('report')}" aria-label="${t('report')}">⚑</button><button class="mini" data-blk="${m.uid}" title="${t('block')}" aria-label="${t('block')}">⊘</button>`}</li>`);
   const { messages } = await api('chat?room=' + room);
-  put(ol, messages.length ? html`${messages.map(line)}` : html`<li class="empty">${t('quiet')}</li>`); ol.scrollTop = ol.scrollHeight;
+  put(ol, messages.length ? html`${messages.map(chatLine)}` : html`<li class="empty">${t('quiet')}</li>`); ol.scrollTop = ol.scrollHeight;
   form.onsubmit = async e => { e.preventDefault(); const i = form.elements.text, text = i.value; if (!text.trim() || !(await needMe())) return; try { await api('chat', { room, text }); i.value = ''; i.focus(); } catch (x) { oops(x); } };
-  ol.onclick = async e => {
-    const b = e.target.closest('button'); if (!b) return;
-    try {
-      if (b.dataset.rep) { if (!(await needMe())) return; await api('report', { kind: 'chat', id: +b.dataset.rep }); b.closest('li').remove(); toast(t('reported')); }
-      else { const s = blockedSet(); s.add(b.dataset.blk); try { localStorage.blocked = JSON.stringify([...s]); } catch {} toast(t('blocked')); mountChat(el, room); }
-    } catch (x) { oops(x); }
-  };
+  ol.onclick = e => chatTools(e, () => mountChat(el, room));
   return ev => {
     if (ev.ch !== 'chat:' + room) return;
     if (ev.type === 'hide') return $(`[data-id="${ev.id}"]`, ol)?.remove();
     const stick = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 80; $('.empty', ol)?.remove();
-    ol.insertAdjacentHTML('beforeend', String(line(ev.m))); while (ol.children.length > 150) ol.firstChild.remove();
+    ol.insertAdjacentHTML('beforeend', String(chatLine(ev.m))); while (ol.children.length > 150) ol.firstChild.remove();
     if (stick) ol.scrollTop = ol.scrollHeight;
   };
 }

@@ -33,5 +33,7 @@ const A = {
 };
 export const art = k => html`<svg class="art" viewBox="0 0 200 120" aria-hidden="true">${A[k]()}</svg>`;
 // Covers are rendered from the real 3D scenes by tools/covers.mjs.
-export const cover = (k, eager) => html`<img class="cov" src="/covers/${k}.webp" width="960" height="600" alt="" ${eager ? '' : 'loading=lazy'}>`;
-export const poster = k => html`<img class="cov" src="/covers/p-${k}.webp" width="720" height="1000" alt="">`;
+// Browsers keep covers for a day: raise V whenever the pictures are rendered again.
+const V = 2;
+export const cover = (k, eager) => html`<img class="cov" src="/covers/${k}.webp?v=${V}" width="960" height="600" alt="" ${eager ? '' : 'loading=lazy'}>`;
+export const poster = k => html`<img class="cov" src="/covers/p-${k}.webp?v=${V}" width="720" height="1000" alt="">`;

@@ -1,19 +1,20 @@
-# MidnightHop
+# 23.59 PARTY
+**New Year Cup** · [2359.party](https://2359.party)
 
 **Pick your country. Hop into 2027 together.**
 
 ![Chained country balls crossing a snowy course](public/covers/chain.webp)
 
-A New Year's Eve party that runs in the browser. Choose a country and it becomes your team: race it chained together, play tombala with secret messages, watch midnight move across a live 3D globe and set off fireworks that everyone sees. English and Turkish, phone and desktop, no sign-up and no download.
+A New Year's Eve party that runs in the browser. Play for your country or team up with friends: race chained together, play tombala with secret messages, watch midnight move across a live 3D globe and set off fireworks that everyone sees. English and Turkish, phone and desktop, no sign-up and no download.
 
-> **Status:** version 0.1, not publicly hosted yet. Tested with automated players, not yet with a large real crowd.
+> **Status:** version 0.1, live at [2359.party](https://2359.party). Tested with automated players, not yet with a large real crowd.
 
-🇹🇷 **Türkçe:** MidnightHop, tarayıcıda çalışan bir yılbaşı partisi. Ülkeni seçersin, takımın ülken olur: zincirli toplarla parkur koş, gizli mesajlı tombala oyna, gece yarısının dünyayı gezişini izle. Çalıştırmak için Node 24 yeterli: `node server.js`.
+🇹🇷 **Türkçe:** 23.59 PARTY (New Year Cup), tarayıcıda çalışan bir yılbaşı partisi. Ülkeni seçersin, takımın ülken olur: zincirli toplarla parkur koş, gizli mesajlı tombala oyna, gece yarısının dünyayı gezişini izle. Çalıştırmak için Node 24 yeterli: `node server.js`.
 
 ## What is inside
 | | |
 |---|---|
-| **Country Arena** | 15 live multiplayer mini-games for country teams: Chained Balls, Chained Bridge, Snow Slope, Cracking Ice, sleds, sumo, hockey, snowballs and more |
+| **Country Arena** | 15 live multiplayer mini-games, for your country, with a crew of friends or one side against another, with team and match chat: Chained Balls, Chained Bridge, Snow Slope, Cracking Ice, sleds, sumo, hockey, snowballs and more |
 | **Tombala Night** | Live tables of up to 60 players, a TV view, and messages that open when someone wins a row |
 | **Shared sky** | One fireworks sky for everyone on the site |
 | **Live globe** | Real day and night, with a countdown for your own time zone |
@@ -87,7 +88,9 @@ Report problems privately, see [SECURITY.md](SECURITY.md). Please do not open a 
 Nickname, country, messages, scores and links. No email, password, phone or location tracking. Session tokens are stored hashed. Players can delete their data from the privacy page.
 
 ## Country Arena
-`public/shared/games.js` holds the physics and bots, `lib/arena.js` rooms and matchmaking, `lib/ws.js` the WebSocket layer, `public/arena.js` the client and light 2D mode, `public/scene.js` the three.js stage. The server owns all movement; clients send only a direction and a button. To hide network delay, the browser replays its unconfirmed inputs on the last server state of its own ball using the same physics file, then blends any difference away. Other balls are drawn about 60 ms behind. Teams follow the player's chosen country, up to 4 per side. Empty seats and missing rivals are filled by bots, labelled as such. Table points (3/2/1) count only in public matches where at least two countries have real players. In a private room where everyone shares a country, players split into teams A and B.
+Ways to play: **countries** (strangers from one country share a team; the only mode that earns points), **crew** (up to four friends from any country are always one team, against bots or in public matches through "Find rivals") and **versus** (two sides, players pick their own). With no friend around, **random match** puts real people first: someone waiting for the same game, then someone waiting for any game, then a bot's seat beside a person already playing; bots fill in only when nobody else is there. Blocked players are never matched. A dropped player gets the same ball back. Match and team chat travel over the game socket, pass the same filter, limits, reports and blocks as the public rooms, reach only the people they are meant for and are deleted after a week. Türkiye's flag is never wrapped on a ball: it flies from a pole on top (`MAST` in `public/balls.js`).
+
+`public/shared/games.js` holds the physics and bots, `lib/arena.js` rooms and matchmaking, `lib/ws.js` the WebSocket layer, `public/arena.js` the client and light 2D mode, `public/scene.js` the three.js stage. The server owns all movement; clients send only a direction and a button. To hide network delay, the browser replays its unconfirmed inputs on the last server state of its own ball using the same physics file, then blends any difference away. Other balls are drawn about 60 ms behind. In country matches teams follow the player's chosen country, up to 4 per side. Empty seats and missing rivals are filled by bots, labelled as such. Table points (3/2/1) count only in public matches where at least two countries have real players.
 
 ### three.js
 `public/vendor/three.js` is a trimmed build of three 0.188.0 (MIT), served from this site. To rebuild it, install `three` in a scratch folder and run `esbuild tools/three-entry.js --bundle --minify --format=esm --legal-comments=inline --outfile=public/vendor/three.js`. Weak devices drop resolution, then shadows, on their own; players can also switch to 2D in the lobby (except Chained Bridge, Snow Slope and Cracking Ice).
@@ -107,4 +110,4 @@ Links, contact details and blocked words are rejected; add words to `var/blockli
 Ten timed questions per qualifier, best score counts. Top 5 per country start, 6-10 are substitutes. Checked-in squads are paired at kick-off with equal numbers on both sides. A player who misses two questions in a row is replaced if a substitute is available. Win 3 points, draw 1.
 
 ## Licence
-Copyright © 2026 the MidnightHop author. No open-source licence has been granted yet: you may read the code here, but ask before reusing it. `public/vendor/three.js` is © Three.js Authors under the MIT licence, see [three-LICENSE.txt](public/vendor/three-LICENSE.txt).
+Copyright © 2026 the 23.59 PARTY author. No open-source licence has been granted yet: you may read the code here, but ask before reusing it. `public/vendor/three.js` is © Three.js Authors under the MIT licence, see [three-LICENSE.txt](public/vendor/three-LICENSE.txt).
