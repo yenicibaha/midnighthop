@@ -1,6 +1,6 @@
 // Fireworks engine, the shared World Sky page and the full-screen midnight show.
 import { t } from './i18n.js';
-import { $, html, put, S, now, api, flag, cname, needMe, share, oops, ad } from './core.js';
+import { $, html, put, S, now, api, flag, needMe, share, oops, ad, strip } from './core.js';
 import { layout } from './dots.js';
 export const KINDS = ['burst', 'ring', 'willow', 'heart', 'star', 'palm'];
 const HUES = ['#ffd93b', '#ff6b3d', '#ffa9cb', '#7ff0d8', '#ecfff8', '#ff4f64', '#9fd0ff'], TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a);
@@ -14,7 +14,7 @@ export function boom(vol = .5, pan = 0) {
 export function chime(freq = 523, len = 1.6, vol = .16) { if (!audio.on || !navigator.userActivation?.hasBeenActive) return; const a = ctx(); if (!a) return; for (const [m, v] of [[1, 1], [2.01, .5], [2.98, .28], [4.2, .12]]) { const o = a.createOscillator(), g = a.createGain(), T = a.currentTime; o.frequency.value = freq * m; g.gain.setValueAtTime(vol * v, T); g.gain.exponentialRampToValueAtTime(.0001, T + len / m ** .4); o.connect(g).connect(a.destination); o.start(); o.stop(T + len); } }
 
 export class Fireworks {
-  constructor(cv, { skyline = false } = {}) { this.cv = cv; this.g = cv.getContext('2d'); this.shells = []; this.b = []; this.flash = 0; this.sky = skyline; this.count = 0; this.ro = new ResizeObserver(() => this.size()); this.ro.observe(cv); this.size(); this.last = performance.now(); this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop); }
+  constructor(cv, { skyline = false, quiet = false } = {}) { this.quiet = quiet; this.cv = cv; this.g = cv.getContext('2d'); this.shells = []; this.b = []; this.flash = 0; this.sky = skyline; this.count = 0; this.ro = new ResizeObserver(() => this.size()); this.ro.observe(cv); this.size(); this.last = performance.now(); this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop); }
   size() { const d = this.d = Math.min(2, devicePixelRatio || 1); this.W = this.cv.clientWidth || innerWidth; this.H = this.cv.clientHeight || innerHeight; this.cv.width = this.W * d; this.cv.height = this.H * d; if (this.sky) this.town(); }
   // x and y are fractions of the canvas; y is where the shell bursts.
   launch(x, y, kind = 'burst', hue, label) { if (this.shells.length > 40) return; this.shells.push({ x: x * this.W, x0: (x + rnd(-.04, .04)) * this.W, y1: y * this.H, y0: this.H * (this.sky ? .93 : 1), t: 0, ms: rnd(.7, .95), kind, hue: hue ?? HUES[Math.floor(Math.random() * HUES.length)], label }); }
@@ -25,7 +25,7 @@ export class Fireworks {
     else if (kind === 'star') for (let i = 0; i < 100; i++) { const s = i / 10, n = Math.floor(s), f = s - n, p = q => { const r = q % 2 ? .62 : 1.6, a = q * Math.PI / 5 - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; }, A = p(n), B = p(n + 1); add(A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, 1.2); }
     else if (kind === 'palm') for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + .2; for (let j = 0; j < 9; j++) { const r = 1.1 + j * .07; add(Math.cos(a) * r, Math.sin(a) * r - .25, 1.3); } }
     else { const n = kind === 'willow' ? 110 : 130; for (let i = 0; i < n; i++) { const u = rnd(-1, 1), a = rnd(0, TAU), r = Math.sqrt(1 - u * u) * (kind === 'willow' ? 1.25 : 1.75) * (i % 4 ? 1 : .55); add(Math.cos(a) * r, Math.sin(a) * r, kind === 'willow' ? 2 : 1.05, i % 4 ? null : '#ecfff8'); } }
-    this.b.push({ ps, hue: kind === 'willow' ? '#ffcf6b' : hue, t: 0, drag: kind === 'willow' ? 1.5 : 2.1, grav: kind === 'willow' ? .34 : .2, label, x, y }); this.flash = Math.min(1, this.flash + .5 * k); this.fx = x; this.fy = y; this.fh = hue; boom(.5 * k, x / this.W * 2 - 1);
+    this.b.push({ ps, hue: kind === 'willow' ? '#ffcf6b' : hue, t: 0, drag: kind === 'willow' ? 1.5 : 2.1, grav: kind === 'willow' ? .34 : .2, label, x, y }); this.flash = Math.min(1, this.flash + .5 * k); this.fx = x; this.fy = y; this.fh = hue; if (!this.quiet) boom(.5 * k, x / this.W * 2 - 1);
   }
   // Sparks fly from one point into the digits, hold, then rain down.
   write(text, cy = .4) { const q = layout(text), s = Math.min(this.W * .86 / (text.length * 6 / 7), this.H * .42), x = this.W / 2, y = this.H * cy, ps = []; for (const [a, b] of q) for (let i = 0; i < 3; i++) ps.push({ x, y, px: x, py: y, tx: x + a * s + rnd(-1.5, 1.5), ty: y + b * s + rnd(-1.5, 1.5), vx: rnd(-14, 14), vy: rnd(-20, 10), life: rnd(7.2, 8.6), h: i ? null : '#ecfff8' }); this.b.push({ ps, hue: '#ffd93b', t: 0, text: true, dot: s / 7 * .17 }); this.flash = 1; this.fx = x; this.fy = y; this.fh = '#ffd93b'; boom(1); }
@@ -71,15 +71,16 @@ export function celebrate(n = 5, text) {
 }
 
 export async function skyView(localMidnight) {
-  let d = await api('sky'), kind = 'burst', fw, timers = [], shown = null, end = null; const Y = String(S.world.year);
-  const rank = () => put($('[data-rank]'), d.top.length ? html`${d.top.map((r, i) => html`<li><span>${i + 1}</span>${flag(r.cc)} <b>${cname(r.cc)}</b><span class="num">${r.n}</span></li>`)}` : html`<li>${t('skyFirst')}</li>`);
+  const d = await api('sky'); let kind = 'burst', fw, timers = [], shown = null, end = null; const Y = String(S.world.year);
+  const counts = new Map(d.top.map(r => [r.cc, r.n])), rank = () => put($('[data-rank]'), strip(counts, t('skyFirst'))), up = (cc, n) => { if (n > (counts.get(cc) ?? 0)) counts.set(cc, n); };
   const glyph = { burst: 'M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5L19 19M19 5l-3.5 3.5M8.5 15.5L5 19', ring: 'M12 4a8 8 0 1 0 .1 0M12 11.9v.2', willow: 'M12 4v16M12 4C7 5 5 10 4 18M12 4c5 1 7 6 8 14M12 4C9 7 8.500 12 8 20M12 4c3 3 3.500 8 4 16', heart: 'M12 20C5 15 3 11 3 8a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3-2 7-9 12z', star: 'M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300L12 17l-5.600 3.200 1.300-6.300L3 9.600l6.300-.700z', palm: 'M12 11C9 6 5 6 3 9M12 11c3-5 7-5 9-2M12 11c-4-1-7 2-7 6M12 11c4-1 7 2 7 6M12 11v10' };
   const finale = () => { const T = (ms, f) => timers.push(setTimeout(f, ms)); $('[data-big]').textContent = ''; fw.write(Y, .36); [523, 659, 784, 1046].forEach((f, i) => T(i * 170, () => chime(f, 2.4))); for (let i = 0; i < 46; i++) T(700 + i * 210 + rnd(0, 120), () => fw.launch(rnd(.06, .94), rnd(.12, .55), KINDS[Math.floor(Math.random() * KINDS.length)])); T(8600, () => { const h = $('[data-hint]'); if (h) h.textContent = t('skyHint'); }); };
   const local = localMidnight();
   return {
     ch: ['sky'],
-    on: e => { if (e.ch !== 'sky' || e.type !== 'fw') return; const r = d.top.find(x => x.cc === e.cc); if (r) r.n++; else if (d.top.length < 5) d.top.push({ cc: e.cc, n: 1 }); d.top.sort((a, b) => b.n - a.n); rank(); if (e.uid !== S.me?.id) fw?.launch(e.x, e.y, e.k, undefined, flag(e.cc)); },
-    html: html`<div class="skybox"><canvas></canvas><div class="skyhead"><h1>${t('g_sky')}</h1><p data-hint>${t('skyHint')}</p></div><ol class="skyrank" data-rank></ol><div class="big" data-big role="timer" aria-live="assertive"></div>
+    resync: async () => { for (const r of (await api('sky')).top) up(r.cc, r.n); rank(); },
+    on: e => { if (e.ch !== 'sky') return; if (e.type === 'n') { for (const cc in e.n) up(cc, e.n[cc]); return rank(); } if (e.type !== 'fw') return; up(e.cc, e.n); rank(); if (e.uid !== S.me?.id) fw?.launch(e.x, e.y, e.k, undefined, flag(e.cc)); },
+    html: html`<div class="skybox"><canvas></canvas><div class="skyhead"><h1>${t('g_sky')}</h1><p data-hint>${t('skyHint')}</p></div><ol class="crank" data-rank></ol><div class="big" data-big role="timer" aria-live="assertive"></div>
       <div class="skybar"><div class="kinds" role="group" aria-label="${t('skyKind')}">${KINDS.map(k => html`<button data-act="kind" data-k="${k}" aria-pressed="${k === kind}" aria-label="${t('k_' + k)}" title="${t('k_' + k)}"><svg viewBox="0 0 24 24"><path d="${glyph[k]}"/></svg></button>`)}</div><button class="sun" data-act="reh">${t('skyReh')}</button><button class="alt" data-act="snd" aria-pressed="${audio.on}">${t(audio.on ? 'sndOn' : 'sndOff')}</button><button class="alt" data-act="shr">${t('invite')}</button></div></div>${ad('game')}`,
     act: {
       kind: b => { kind = b.dataset.k; document.querySelectorAll('[data-act=kind]').forEach(x => x.setAttribute('aria-pressed', x === b)); }, reh: () => { if (end) return; end = now() + 10400; shown = null; $('[data-hint]').textContent = t('skyRehOn'); },

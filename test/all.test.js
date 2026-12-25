@@ -32,7 +32,7 @@ test('claims: false claim locks, ties share, late claims lose', () => {
   r.drawn.push(0); assert.equal(r.claim('c').error, 'taken'); assert.equal(r.view('c').prizes[0].msg, 'dishes');
 });
 test('questions have four distinct options', () => {
-  for (const q of makeQuestions(200)) { assert.equal(q.options.length, 4); assert.equal(new Set(q.options.map(o => o[1])).size, 4); assert.ok(q.answer >= 0 && q.answer < 4); }
+  for (const q of makeQuestions(200)) { assert.equal(q.options.length, 4); assert.equal(new Set(q.options).size, 4); assert.ok(q.answer >= 0 && q.answer < 4); }
 });
 test('moderation', () => {
   for (const s of ['visit spam.com', 'call +90 532 111 22 33', 'a@b.co', 'S1KT1R git', '']) assert.throws(() => clean(s), undefined, s);

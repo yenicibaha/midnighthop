@@ -1,19 +1,21 @@
-import { t, li, LANGS, setLang, PRIVACY } from './i18n.js';
+import { t, tr, lang, LANGS, LOC, voice, setLang, PRIVACY } from './i18n.js';
 import { $, html, put, S, now, cname, flag, at, entered, api, oops, toast, dialog, profile, needMe, share, span, source, ad, fillAds, chatBox, mountChat } from './core.js';
 import * as solo from './solo.js';
+import { adBreak, adStop } from './adbreak.js';
 import { cover, poster } from './art.js';
 import { mountGlobe } from './globe.js';
 import { dotClock } from './dots.js';
 import { skyView, celebrate } from './sky.js';
+import { drawView } from './draw.js';
 import { arenaView, ARENA, mosaic, shelf, card, mtag } from './arena.js';
 import { mountPreviews } from './preview.js';
 
 const SOLO = ['grapes', 'stop', 'merge', 'wheel', 'knowme', 'fortune'];
 const ICON = { grapes: '🍇', stop: '⏱️', merge: '🎁', wheel: '🎡', knowme: '💬', fortune: '🔮', tombala: '🎱', cup: '🏆' };
-const PARTY = ['tombala', 'sky', 'cup', 'wheel', 'merge', 'grapes', 'stop', 'knowme', 'fortune'];
-const path = k => (k === 'tombala' || k === 'cup' || k === 'sky' ? '/' + k : '/play/' + k);
+const PARTY = ['tombala', 'draw', 'sky', 'cup', 'wheel', 'merge', 'grapes', 'stop', 'knowme', 'fortune'];
+const path = k => (k === 'tombala' || k === 'cup' || k === 'sky' || k === 'draw' ? '/' + k : '/play/' + k);
 const Y = () => S.world.year;
-const fmt = (ms, o) => new Intl.DateTimeFormat(LANGS[li], o).format(ms);
+const fmt = (ms, o) => new Intl.DateTimeFormat(LOC(), o).format(ms);
 const sorted = () => [...S.world.countries].sort((a, b) => a.at - b.at || cname(a.cc).localeCompare(cname(b.cc)));
 
 // --- router + one shared event stream ---
@@ -32,7 +34,7 @@ function listen(chs = []) {
   };
 }
 async function render() {
-  const n = ++seq; cur.off?.forEach(f => f?.()); cur = {};
+  const n = ++seq; adStop(); cur.off?.forEach(f => f?.()); cur = {};
   const [, a = '', b = '', c] = location.pathname.split('/');
   chrome(a);
   let v;
@@ -53,12 +55,12 @@ const ICONS = {
 const BALL = html`<svg class="ballnav" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#ff6b3d"/><path d="M5 15a22 22 0 0 1 38 0q-19 9-38 0z" fill="#ffd93b"/><g fill="#fff"><circle cx="17" cy="25" r="6.500"/><circle cx="31" cy="25" r="6.500"/></g><g fill="#04181c"><circle cx="18.500" cy="25.500" r="3"/><circle cx="32.500" cy="25.500" r="3"/></g><path d="M19 36q5 4 10 0" fill="none" stroke="#04181c" stroke-width="2.200" stroke-linecap="round"/></svg>`;
 const small = () => matchMedia('(max-width:760px)').matches;
 function chrome(a) {
-  const on = k => k === a || (k === 'arena' && a === 'cup') || (k === 'games' && ['play', 'tombala', 't', 'gift', 'knowme'].includes(a));
+  const on = k => k === a || (k === 'arena' && a === 'cup') || (k === 'games' && ['play', 'draw', 'tombala', 't', 'gift', 'knowme'].includes(a));
   put($('#nav'), html`${[['', 'home'], ['arena', 'arenaNav'], ['games', 'games'], ['world', 'world'], ['chat', 'chat'], ['sky', 'skyNav']].map(([p, k]) => html`<a href="/${p}" class="n-${p || 'home'}" ${on(p) ? 'aria-current=page' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[p]}"/></svg>${p === 'arena' ? BALL : ''}<span>${t(k)}</span></a>`)}`);
-  document.documentElement.lang = LANGS[li].slice(0, 2); $('#find').placeholder = t('findG'); $('#find').setAttribute('aria-label', t('findG')); $('#left').hidden = a === ''; $('#seek').setAttribute('aria-label', t('findG')); document.body.dataset.v = a || 'home'; document.body.classList.remove('seeking');
-  $('#lang').textContent = LANGS[1 - li].slice(0, 2).toUpperCase(); $('#lang').setAttribute('aria-label', 'Language');
+  $('#find').placeholder = t('findG'); $('#find').setAttribute('aria-label', t('findG')); $('#left').hidden = a === ''; $('#seek').setAttribute('aria-label', t('findG')); document.body.dataset.v = a || 'home'; document.body.classList.remove('seeking');
+  $('#lang').textContent = lang.toUpperCase(); $('#lang').setAttribute('aria-label', t('langT') + ': ' + LANGS[lang]);
   put($('#who'), S.me ? html`${flag(S.me.cc)} <span>${S.me.nick}</span>` : t('signin')); $('#who').className = S.me ? 'alt' : '';
-  put($('#foot'), html`<b>2359.party</b><span>${t('fun')}</span><a href="/privacy">${t('privacy')}</a><button data-act="adPref">${t('adPref')}</button><button data-act="lang" class="flang">${LANGS[1 - li].startsWith('tr') ? 'Türkçe' : 'English'}</button>`);
+  put($('#foot'), html`<b>2359.party</b><span>${t('fun')}</span><a href="/privacy">${t('privacy')}</a><button data-act="adPref">${t('adPref')}</button><button data-act="lang" class="flang">🌐 ${LANGS[lang]}</button>`);
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="/"]');
@@ -75,12 +77,12 @@ const ACTS = {
 addEventListener('popstate', render);
 addEventListener('me', () => { chrome(location.pathname.split('/')[1]); });
 $('#seek').onclick = () => { if (document.body.classList.toggle('seeking')) $('#find').focus(); };
-$('#lang').onclick = () => { setLang(1 - li); render(); };
+$('#lang').onclick = () => dialog(html`<form class="stack"><h2>${t('langT')}</h2><div class="langs">${Object.entries(LANGS).map(([l, n]) => html`<button name="l" value="${l}" lang="${l}" dir="auto" class="${l === lang ? '' : 'alt'}" ${l === lang ? 'aria-current=true' : ''}>${n}</button>`)}</div><button type="button" class="alt" data-x>${t('cancel')}</button></form>`, async (_, b) => { if (b?.value && b.value !== lang) { await setLang(b.value, true); render(); } });
 $('#who').onclick = async () => { if (await profile()) render(); };
 
 // --- search ---
 {
-  const q = $('#find'), box = $('#found'); let hits = [], sel = 0; const low = x => x.toLocaleLowerCase(LANGS[li]), close = () => { box.hidden = true; q.setAttribute('aria-expanded', 'false'); };
+  const q = $('#find'), box = $('#found'); let hits = [], sel = 0; const low = x => x.toLocaleLowerCase(LOC()), close = () => { box.hidden = true; q.setAttribute('aria-expanded', 'false'); };
   const draw = () => {
     const v = low(q.value.trim()); if (!v) return close();
     const g = [...ARENA.map(k => [k, t('a_' + k), '/arena/' + k]), ...PARTY.map(k => [k, t('g_' + k, { y: Y() }), path(k)])].filter(x => low(x[1]).includes(v)), c = sorted().filter(c => low(cname(c.cc)).includes(v)).map(c => [null, cname(c.cc), '/world/' + c.cc, c.cc]);
@@ -92,8 +94,8 @@ $('#who').onclick = async () => { if (await profile()) render(); };
 }
 
 // --- shared pieces ---
-const PTAG = { tombala: 'tagLive', sky: 'tagParty', cup: 'tagCup' };
-const partyCards = () => PARTY.map(k => card(k, path(k), t('g_' + k, { y: Y() }), t('d_' + k), mtag(PTAG[k] ?? 'tagSolo')));
+const PTAG = { tombala: 'tagLive', draw: 'tagWorld', sky: 'tagParty', cup: 'tagCup' };
+const partyCards = () => PARTY.map(k => card(k, path(k), t('g_' + k, { y: Y() }), t('d_' + k), mtag(PTAG[k] ?? 'tagSolo'), ['tombala', 'draw', 'sky'].includes(k)));
 // Local midnight comes from the device clock's own time zone, so travellers see the right countdown.
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localMidnight = () => new Date(Y(), 0, 1).getTime();
@@ -115,7 +117,9 @@ function posts(root, q) {
   const f = $('[data-post]', root); if (f) f.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); if (!(await needMe())) return; try { await api('posts', v); f.reset(); load(); } catch (x) { oops(x); } };
   return { load, like: async b => { if (!(await needMe())) return; await api('like', { id: +b.dataset.id }); load(); }, sort: b => { q.sort = b.dataset.s; load(); } };
 }
-const quiz = (q, end, ms, picked, answer) => html`<div class="bar"><i data-end="${end}" data-ms="${ms}"></i></div><h2>${q.text[li]}</h2><div class="opts">${q.options.map((o, i) => html`<button data-o="${i}" ${picked != null || answer != null ? 'disabled' : ''} class="${answer === i ? 'right' : picked === i ? (answer == null ? 'pick' : 'wrong') : ''}">${o[li]}</button>`)}</div>`;
+const trad = i => tr('trad', i.n, i.text);
+const ask = q => t(q.k, { x: q.n == null ? q.x : trad(S.world.countries.flatMap(c => c.items ?? []).find(i => i.n === q.n)), a: q.a && cname(q.a), b: q.b && cname(q.b) });
+const quiz = (q, end, ms, picked, answer) => html`<div class="bar"><i data-end="${end}" data-ms="${ms}"></i></div><h2>${ask(q.text)}</h2><div class="opts">${q.options.map((o, i) => html`<button data-o="${i}" ${picked != null || answer != null ? 'disabled' : ''} class="${answer === i ? 'right' : picked === i ? (answer == null ? 'pick' : 'wrong') : ''}">${/^[A-Z]{2}$/.test(o) ? cname(o) : o}</button>`)}</div>`;
 const barTimer = root => every(100, () => { const b = $('.bar i', root); if (b) b.style.transform = `scaleX(${Math.max(0, Math.min(1, (b.dataset.end - now()) / b.dataset.ms))})`; });
 
 // --- views ---
@@ -126,12 +130,12 @@ const VIEWS = {
     const was = now() >= lm, where = mine && mine === S.here ? cname(mine) : deviceZone.split('/').pop().replace(/_/g, ' ');
     const hud = T => { const el = $('[data-gh]'); if (!el) return; const b = $('[data-act=tour]'); if (T == null) { el.hidden = true; b.textContent = t('tour'); return; } const inn = first.filter(c => c.at <= T), l = inn.at(-1); el.hidden = false; b.textContent = t('tourStop'); put(el, html`<span class="tag">${t('tourSim')}</span> <b class="num">${fmt(T, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><span>${t('tourN', { n: inn.length, y: Y() })}</span>${l ? html`<span>${flag(l.cc)} ${cname(l.cc)}</span>` : ''}`); };
     return {
-      ch: ['sky'], on: e => { if (e.ch !== 'sky') return; e.type === 'arc' ? G?.arc(e.a, e.b) : G?.burst(e.cc); },
-      html: html`<div class="lead"><section class="hero"><div class="globe" role="img" aria-label="${t('globeA')}"></div><div class="heroin"><h1 data-h></h1><div class="dotclock" role="timer"></div><div data-arr></div>
+      ch: ['sky'], on: e => { if (e.ch !== 'sky') return; if (e.type === 'arc') G?.arc(e.a, e.b); else if (e.type === 'fw') G?.burst(e.cc); },
+      html: html`<div class="lead"><section class="hero"><div class="globe" role="img" aria-label="${t('globeA')}"></div><div class="heroin"><p class="slogan"><b>New Year Cup</b> ${t('slogan')}</p><h1 data-h></h1><div class="dotclock" role="timer"></div><div data-arr></div>
         <div class="row"><a class="btn" href="/arena/random/match">${t('quickPlay')}</a><a class="btn alt" href="/arena/random">${t('countryPlay')}</a><a class="btn alt" href="/arena/chain/private">${t('friendsPlay')}</a></div></div>
         <div class="herofoot"><button class="link" data-act="tour">${t('tour')}</button><span class="ghud" data-gh hidden></span><span class="ghud" data-gp hidden></span></div></section>
-        <a class="tile xl" href="/tombala">${cover('tombala', 1)}${mtag('tagLive')}<span class="nm">${t('g_tombala')}<span class="sub">${t('d_tombala')}</span></span></a><a class="tile xl" href="/sky">${cover('sky', 1)}${mtag('tagParty')}<span class="nm">${t('g_sky')}<span class="sub">${t('d_sky')}</span></span></a></div>
-        <section class="posters" aria-label="${t('picks')}"><h2>${t('picks')}</h2><div class="reel">${[['chain', '/arena/chain', 'a_chain', 'ad_chain'], ['tombala', '/tombala', 'g_tombala', 'd_tombala'], ['bridge', '/arena/bridge', 'a_bridge', 'ad_bridge'], ['sky', '/sky', 'g_sky', 'd_sky'], ['melt', '/arena/melt', 'a_melt', 'ad_melt']].map(([k, h, n, d]) => html`<a class="poster" href="${h}"${ARENA.includes(k) ? html` data-prev="${k}"` : ''}>${poster(k)}<span class="ptx"><b>${t(n)}</b><span>${t(d)}</span><i class="btn">${t('playS')}</i></span></a>`)}</div></section>
+        <a class="tile xl" href="/tombala" data-prev="tombala">${cover('tombala', 1)}${mtag('tagLive')}<span class="nm">${t('g_tombala')}<span class="sub">${t('d_tombala')}</span></span></a><a class="tile xl" href="/draw" data-prev="draw">${cover('draw', 1)}${mtag('tagWorld')}<span class="nm">${t('g_draw')}<span class="sub">${t('d_draw')}</span></span></a><a class="tile xl" href="/sky" data-prev="sky">${cover('sky', 1)}${mtag('tagParty')}<span class="nm">${t('g_sky')}<span class="sub">${t('d_sky')}</span></span></a></div>
+        <section class="posters" aria-label="${t('picks')}"><h2>${t('picks')}</h2><div class="reel">${[['chain', '/arena/chain', 'a_chain', 'ad_chain'], ['draw', '/draw', 'g_draw', 'd_draw'], ['tombala', '/tombala', 'g_tombala', 'd_tombala'], ['bridge', '/arena/bridge', 'a_bridge', 'ad_bridge'], ['sky', '/sky', 'g_sky', 'd_sky'], ['melt', '/arena/melt', 'a_melt', 'ad_melt']].map(([k, h, n, d]) => html`<a class="poster" href="${h}" data-prev="${k}">${poster(k)}<span class="ptx"><b>${t(n)}</b><span>${t(d)}</span><i class="btn">${t('playS')}</i></span></a>`)}</div></section>
         <section class="gap stack"><div class="row between"><h2>${t('arena')}</h2><a class="more" href="/arena">${t('allG')}</a></div>${mosaic(D)}</section>
         <div class="gap">${shelf(t('catParty'), partyCards())}</div>
         <section class="gap"><h2>${t('hopTitle')}</h2><p class="dim">${!next ? t('hopDone', { y: Y() }) : n ? t('hopNow', { n, y: Y(), c: cname(next.cc) }) : t('hopNote', { c: cname(first[0].cc) })}</p>${hopLine()}</section>
@@ -150,12 +154,14 @@ const VIEWS = {
   },
   arena: (a, b) => arenaView(a, b),
   sky: () => skyView(localMidnight),
+  draw: () => drawView(),
+  pixels: () => { go('/draw', true); },
   games: () => ({ html: html`<div class="stack wide"><h1>${t('games')}</h1><div class="grid">${partyCards()}</div><section class="gap stack"><div class="row between"><h2>${t('arena')}</h2><a class="more" href="/arena">${t('allG')}</a></div>${mosaic()}</section>${ad('home')}</div>` }),
   play: k => (SOLO.includes(k) ? solo[k]() : VIEWS.lost()),
   async gift(id) { return solo.merge(await api('link?id=' + encodeURIComponent(id))); },
   async knowme(id) { return solo.knowme(id, await api('link?id=' + encodeURIComponent(id))); },
   lost: () => ({ html: html`<div class="stack"><h1>${t('lost')}</h1><div><a class="btn" href="/">${t('home')}</a></div></div>` }),
-  privacy: () => ({ html: html`<div class="stack"><h1>${t('privacy')}</h1>${PRIVACY.map(p => html`<p>${p[li]}</p>`)}${S.me ? html`<div><button class="alt" data-act="forget">${t('forget')}</button></div>` : ''}</div>` }),
+  privacy: () => ({ html: html`<div class="stack"><h1>${t('privacy')}</h1>${PRIVACY.map((p, i) => html`<p>${tr('priv', i, p)}</p>`)}${S.me ? html`<div><button class="alt" data-act="forget">${t('forget')}</button></div>` : ''}</div>` }),
 
   async world(cc) {
     if (cc) return country(cc);
@@ -166,7 +172,7 @@ const VIEWS = {
       act: { rep, like: b => P.like(b), sort: b => P.sort(b) },
       mount: root => {
         P = posts(root, { sort: 'new' }); P.load();
-        const q = $('[data-q]', root), draw = () => { const f = q.value.toLocaleLowerCase(LANGS[li]); put($('[data-l]', root), html`${sorted().filter(c => cname(c.cc).toLocaleLowerCase(LANGS[li]).includes(f)).map(c => html`<li><span class="flag">${flag(c.cc)}</span><a href="/world/${c.cc}">${cname(c.cc)}</a>${entered(c.cc) ? html`<span class="tag">${Y()}</span>` : html`<span class="num dim small">${t('inT', { t: span(c.at - now()) })}</span>`}</li>`)}`); };
+        const q = $('[data-q]', root), draw = () => { const f = q.value.toLocaleLowerCase(LOC()); put($('[data-l]', root), html`${sorted().filter(c => cname(c.cc).toLocaleLowerCase(LOC()).includes(f)).map(c => html`<li><span class="flag">${flag(c.cc)}</span><a href="/world/${c.cc}">${cname(c.cc)}</a>${entered(c.cc) ? html`<span class="tag">${Y()}</span>` : html`<span class="num dim small">${t('inT', { t: span(c.at - now()) })}</span>`}</li>`)}`); };
         q.oninput = draw; draw();
       },
     };
@@ -179,7 +185,7 @@ const VIEWS = {
       ch: ['chat:' + room], on: e => recv?.(e), resync: () => mountChat($('.chat'), room),
       html: html`<div class="stack chatpage"><h1>${room === 'GLOBAL' ? t('global') : `${flag(room)} ${cname(room)}`}</h1><p class="dim small">${t('chatNote')}</p>
         <div class="tabs"><a class="btn ${room === 'GLOBAL' ? 'sun' : 'alt'}" href="/chat">${t('global')}</a>${S.me ? html`<a class="btn ${room === S.me.cc ? 'sun' : 'alt'}" href="/chat/${S.me.cc}">${flag(S.me.cc)} ${cname(S.me.cc)}</a>` : ''}${pop.map(c => html`<a class="btn ${room === c.cc ? 'sun' : 'alt'}" href="/chat/${c.cc}">${flag(c.cc)} ${cname(c.cc)}</a>`)}</div>
-        ${chatBox()}<label class="rooms">${t('otherRooms')}<select data-r aria-label="${t('otherRooms')}"><option value="">${t('otherRooms')}</option>${sorted().map(c => [cname(c.cc), c.cc]).sort((a, b) => a[0].localeCompare(b[0], LANGS[li])).map(([n, c]) => html`<option value="${c}">${flag(c)} ${n}</option>`)}</select></label></div>`,
+        ${chatBox()}<label class="rooms">${t('otherRooms')}<select data-r aria-label="${t('otherRooms')}"><option value="">${t('otherRooms')}</option>${sorted().map(c => [cname(c.cc), c.cc]).sort((a, b) => a[0].localeCompare(b[0], LOC())).map(([n, c]) => html`<option value="${c}">${flag(c)} ${n}</option>`)}</select></label></div>`,
       mount: async root => { const on = $('.tabs .sun', root), tb = $('.tabs', root); if (on) tb.scrollLeft = on.offsetLeft - tb.offsetLeft - 40; $('[data-r]', root).onchange = e => e.target.value && go('/chat/' + e.target.value); recv = await mountChat($('.chat', root), room); },
     };
   },
@@ -227,7 +233,7 @@ async function country(cc) {
   const hhmm = ms => fmt(ms, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   return {
     html: html`<div class="two"><section class="stack"><div class="chead"><span class="bigflag" aria-hidden="true">${flag(cc)}</span><h1>${cname(cc)}</h1>${c.hi ? html`<p class="hi">${c.hi}</p>` : ''}<p class="code num" data-k></p></div>
-      <h2>${t('traditions')}</h2>${c.items ? html`<ul class="list">${c.items.map(i => html`<li><span>✦</span><span>${i.text[li]}</span></li>`)}</ul>` : html`<p class="dim">${t('noTrad')}</p>`}
+      <h2>${t('traditions')}</h2>${c.items ? html`<ul class="list">${c.items.map(i => html`<li><span>✦</span><span>${trad(i)}</span></li>`)}</ul>` : html`<p class="dim">${t('noTrad')}</p>`}
       <h2>${t('tonight')}</h2><ul class="list plan">${evs.map(([d, x, p]) => html`<li><b class="num">${d ? (d === -9e5 ? '23:45' : '21:00') : '00:00'}</b><a href="${p}">${x}</a><span class="dim small">${t('yourTime', { t: hhmm(c.at + d) })}</span></li>`)}</ul>
       <div class="row"><a class="btn alt" href="/chat/${cc}">${t('chat')}</a><a class="btn alt" href="${path(g)}">${ICON[g]} ${t('g_' + g, { y: Y() })}</a></div></section>
       <section class="stack">${own ? html`<p class="dim">${t('ownC')}</p>` : html`<form class="panel stack" data-greet><h2>${t('noteTo', { c: cname(cc) })}</h2><textarea name="text" maxlength="200" required placeholder="${t('notePh')}" aria-label="${t('msg')}"></textarea><p class="small dim">${entered(cc) ? t('noteEntered', { y: Y() }) : S.me && entered(S.me.cc) ? t('noteFuture', { y: Y() }) : t('noteSealed')}</p><div><button>${t('send')}</button></div></form>`}
@@ -245,10 +251,10 @@ async function table(code, tv) {
   if (!(await needMe())) return VIEWS.lost();
   let r = await api('room?code=' + encodeURIComponent(code)); code = r.code;
   if (!tv && !r.cards) r = await api('room/join', { code });
-  const inRoom = !!r.cards, marks = new Set(); let auto = false, sound = tv, recv, quietUntil = 0;
+  const inRoom = !!r.cards, marks = new Set(); let brk, auto = false, sound = tv, recv, quietUntil = 0;
   const ls = k => { try { return localStorage[k]; } catch {} }; auto = ls('auto') === '1';
   const el = s => $(`[data-${s}]`);
-  const say = n => { if (!sound || !('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(String(n)); u.lang = li ? 'tr-TR' : 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); };
+  const say = n => { if (!sound || !('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(String(n)); u.lang = voice(); speechSynthesis.cancel(); speechSynthesis.speak(u); };
   const ball = pop => { const n = r.drawn.at(-1); put(el('now'), html`<div class="bigball d${Math.floor((n ?? 0) / 10) % 5} ${pop ? 'pop' : ''}" aria-live="polite"><span>${n ?? '–'}</span></div><div class="stack"><b>${r.status === 'done' ? t('over') : r.status === 'lobby' ? (r.host ? t('players', { n: r.players.length }) : t('waitHost', { n: r.hostName })) : t('left', { n: 90 - r.drawn.length })}</b><div class="recent">${r.drawn.slice(-7, -1).reverse().map(x => html`<span>${x}</span>`)}</div></div>`); };
   const cards = () => { if (!el('cards')) return; if (auto) r.drawn.forEach(n => marks.add(n)); put(el('cards'), html`${(r.cards ?? []).map(c => html`<div class="card ${r.status === 'playing' && c.some(row => row.filter(n => n && !marks.has(n)).length === 1) ? 'hot' : ''}" data-one="${t('oneAway')}">${c.map(row => html`<div>${row.map(n => (n ? html`<button data-act="mark" data-n="${n}" class="${marks.has(n) ? 'm' : ''}" aria-pressed="${marks.has(n)}">${n}</button>` : html`<s></s>`))}</div>`)}</div>`)}`); };
   const board = () => el('board') && put(el('board'), html`${Array.from({ length: 90 }, (_, i) => html`<span class="${r.drawn.includes(i + 1) ? 'on' : ''}">${i + 1}</span>`)}`);
@@ -258,7 +264,7 @@ async function table(code, tv) {
     put(el('ctl'), html`${r.host ? (r.status === 'playing' ? html`<button class="alt" data-act="ctl" data-do="pause">${t('pause')}</button>` : r.status === 'done' ? html`<button data-act="ctl" data-do="reset">${t('again')}</button>` : html`<button data-act="ctl" data-do="start">${t('start')}</button>`) : ''}${inRoom && !tv && ['playing', 'paused'].includes(r.status) ? html`<button class="sun" data-act="claim">${t('claim')}</button>` : ''}${inRoom && !tv && r.status === 'lobby' ? [1, 2, 3].map(n => html`<button class="alt" data-act="cards" data-n="${n}">${t('cards', { n })}</button>`) : ''}`);
   };
   const all = () => { ball(); cards(); board(); rest(); };
-  const sync = async () => { const prev = r.status; r = await api('room?code=' + code); if (r.status === 'lobby' && prev !== 'lobby') marks.clear(); all(); };
+  const sync = async () => { const prev = r.status; r = await api('room?code=' + code); if (r.status === 'lobby' && prev !== 'lobby') marks.clear(); all(); clearTimeout(brk); if (r.status !== 'done') adStop(); else if (prev !== 'done' && !tv) brk = setTimeout(adBreak, 9000); };
   return {
     ch: ['room:' + code, ...(inRoom ? ['chat:T:' + code] : [])], resync: () => sync().catch(oops),
     on: e => {
@@ -281,7 +287,7 @@ async function table(code, tv) {
       all(); $('[data-snd]', root).onchange = e => { sound = e.target.checked; };
       const a = $('[data-auto]', root); if (a) a.onchange = () => { auto = a.checked; try { localStorage.auto = auto ? '1' : '0'; } catch {} cards(); };
       if (inRoom && !tv) recv = await mountChat($('.chat', root), 'T:' + code);
-      return () => window.speechSynthesis?.cancel();
+      return () => { clearTimeout(brk); window.speechSynthesis?.cancel(); };
     },
   };
 }

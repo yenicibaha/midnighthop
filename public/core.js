@@ -1,4 +1,4 @@
-import { t, li, LANGS, has } from './i18n.js';
+import { t, LOC, has } from './i18n.js';
 export const $ = (s, el = document) => el.querySelector(s);
 class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
 const esc = v => (v instanceof Raw ? v.s : Array.isArray(v) ? v.map(esc).join('') : v == null || v === false ? '' : String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
@@ -8,8 +8,8 @@ export const put = (el, h) => { if (el) el.innerHTML = String(h); };
 
 export const S = { me: null, world: null, skew: 0, ready: false };
 export const now = () => Date.now() + S.skew;
-const names = LANGS.map(l => new Intl.DisplayNames([l], { type: 'region' }));
-export const cname = cc => names[li].of(cc);
+const names = {};
+export const cname = cc => (names[LOC()] ??= new Intl.DisplayNames([LOC()], { type: 'region' })).of(cc);
 export const flag = cc => String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0)));
 export const at = cc => S.world.countries.find(c => c.cc === cc)?.at;
 export const entered = cc => now() >= at(cc);
@@ -33,7 +33,7 @@ export function dialog(h, onSubmit) {
 export async function profile() {
   let cc = S.me?.cc;
   if (!cc) { cc = S.here ?? navigator.language.split('-')[1]?.toUpperCase(); }
-  const all = S.world.countries.map(c => [c.cc, cname(c.cc)]).sort((a, b) => a[1].localeCompare(b[1], LANGS[li]));
+  const all = S.world.countries.map(c => [c.cc, cname(c.cc)]).sort((a, b) => a[1].localeCompare(b[1], LOC()));
   return dialog(html`<form class="stack"><h2>${t('joinT')}</h2><p class="dim small">${t('joinP')}</p>
     <label>${t('nick')}<input name="nick" required minlength="2" maxlength="18" value="${S.me?.nick ?? ''}" autocomplete="nickname"></label>
     <label>${t('country')}<select name="cc" required>${all.map(([c, n]) => html`<option value="${c}" ${c === cc ? 'selected' : ''}>${flag(c)} ${n}</option>`)}</select></label>
@@ -51,15 +51,17 @@ export async function share(text, path) {
   await dialog(html`<form class="stack"><h2>${t('share')}</h2><p>${text}</p><input readonly value="${url}" aria-label="link"><div class="row"><a class="btn sun" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text + ' ' + url)}">WhatsApp</a><button>${t('copied').split(' ')[0]} ⧉</button><button type="button" class="ghost" data-x>${t('cancel')}</button></div></form>`,
     async () => { await navigator.clipboard.writeText(text + ' ' + url); toast(t('copied')); });
 }
-export const span = ms => { const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0'); const d = Math.floor(s / 86400); return (d ? d + (li ? 'g ' : 'd ') : '') + `${p(Math.floor(s / 3600) % 24)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
+export const span = ms => { const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0'); const d = Math.floor(s / 86400); return (d ? new Intl.NumberFormat(LOC(), { style: 'unit', unit: 'day', unitDisplay: 'narrow' }).format(d) + ' ' : '') + `${p(Math.floor(s / 3600) % 24)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
 
 // Ads: network code loads only after consent; sponsors and the house promo need none.
-let adCfg;
+let adCfg, video;
+const adLoad = async () => { if (!adCfg) { const r = await api('ads'); video = r.video; adCfg = r.slots; } };
+export const adVideo = async () => { await adLoad(); return consent() === 'yes' ? video : null; };
 const consent = () => { try { return localStorage.ads; } catch {} };
 export const ad = slot => html`<aside class="ad" data-slot="${slot}"></aside>`;
 export async function fillAds(ask = false) {
-  adCfg ??= (await api('ads')).slots;
-  if (Object.values(adCfg).some(s => s.network) && (ask || !consent())) {
+  await adLoad();
+  if ((video || Object.values(adCfg).some(s => s.network)) && (ask || !consent())) {
     if (ask || !dlg().open) await dialog(html`<form class="stack"><p>${t('adQ')}</p><div class="row"><button value="yes">${t('allow')}</button><button class="alt" value="no">${t('deny')}</button></div></form>`, (_, b) => { try { localStorage.ads = b?.value ?? 'no'; } catch {} });
   }
   for (const el of document.querySelectorAll('.ad')) {
@@ -69,6 +71,12 @@ export async function fillAds(ask = false) {
     else put(el, html`<a href="#" data-act="inviteSite">${t('house')}</a>`);
   }
 }
+
+// Flags with live counts along the top of the shared sky and canvas. Your own country is always listed.
+export const strip = (counts, empty, show) => {
+  const all = [...counts].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), rows = all.slice(0, 8).map((r, i) => [i, ...r]), m = all.findIndex(r => r[0] === S.me?.cc), num = show ?? new Intl.NumberFormat(LOC()).format; if (m > 7) rows.push([m, ...all[m]]);
+  return rows.length ? html`${rows.map(([i, cc, n]) => html`<li class="${i ? '' : 'first'} ${cc === S.me?.cc ? 'mine' : ''}" title="${cname(cc)}" aria-label="${i + 1}. ${cname(cc)}: ${num(n)}"><i>${i ? i + 1 : '👑'}</i><span class="flag">${flag(cc)}</span><b class="num">${num(n)}</b></li>`)}` : html`<li>${empty}</li>`;
+};
 
 // Reusable chat panel.
 export const blockedSet = () => { try { return new Set(JSON.parse(localStorage.blocked ?? '[]')); } catch { return new Set(); } };

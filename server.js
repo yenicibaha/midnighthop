@@ -10,6 +10,7 @@ import { Room } from './lib/tombala.js';
 import { Cup, SQUAD, TEAM } from './lib/cup.js';
 import { makeQuestions, publicQ, points, QUESTION_MS } from './lib/questions.js';
 import { openStore } from './lib/store.js';
+import { Canvas, W, H, T, SIZES, PALETTE, MAX } from './lib/canvas.js';
 import { Arena } from './lib/arena.js';
 import { accept } from './lib/ws.js';
 
@@ -22,7 +23,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 class Http extends Error { constructor(status, code) { super(code); this.status = status; } }
 const fail = (status, code) => { throw new Http(status, code); };
 
-export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), interval = Number(process.env.CUP_INTERVAL_MIN || 10) * 60000, adminToken = process.env.ADMIN_TOKEN, adsPath = path.join(ROOT, 'ads.json') } = {}) {
+const AD_SRC = process.env.AD_TEST ? 'https: http://127.0.0.1:*' : 'https:';
+export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), interval = Number(process.env.CUP_INTERVAL_MIN || 10) * 60000, adminToken = process.env.ADMIN_TOKEN, adsPath = path.join(ROOT, 'ads.json'), paint = {} } = {}) {
   const BOOT = Date.now().toString(36);
   if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = openStore(dbPath), rooms = new Map(), quals = new Map(), streams = new Map(), reporters = new Map(), perIp = new Map();
@@ -51,7 +53,12 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
     onChat: (room, u, text) => Number(db.run('INSERT INTO chat(room,uid,nick,cc,text,t) VALUES(?,?,?,?,?,?)', room, u.id, u.nick, u.cc, text, now()).lastInsertRowid),
     onResult(rows) { for (const r of rows) db.run('INSERT INTO arena(cc,pts,gold,played) VALUES(?1,?2,?3,1) ON CONFLICT(cc) DO UPDATE SET pts=pts+?2,gold=gold+?3,played=played+1', r.cc, r.pts, +(r.place === 1)); emit('arena', { type: 'result' }); },
   });
-  let skyBudget = 30; const skyTick = setInterval(() => { skyBudget = Math.min(30, skyBudget + 6); }, 250);
+  // Public totals for a portfolio or README. Only sums leave the server: no days, sources or people.
+  let totals, totalsAt = 0; const visits = () => { if (!totals || now() - totalsAt > 60000) { totalsAt = now(); totals = { ...db.get('SELECT coalesce(sum(visits),0) visits,min(day) since FROM sources'), players: db.get('SELECT count(*) n FROM users WHERE banned=0').n }; } return totals; };
+  const badge = n => { const v = n.toLocaleString('en-US'), w = 24 + v.length * 9, W = 58 + w; return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="28" role="img" aria-label="visits: ${v}"><rect width="${W}" height="28" rx="6" fill="#15112b"/><path d="M58 0h${w - 6}a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6H58z" fill="#ff6b3d"/><g font-family="Verdana,Geneva,sans-serif" font-size="12" text-anchor="middle"><text x="29" y="18" fill="#fff">visits</text><text x="${58 + w / 2}" y="18" fill="#15112b" font-weight="bold">${v}</text></g></svg>`; };
+  const canvas = new Canvas({ db, emit, ...paint });
+  let skyBudget = 30, skyBeat = 0; const skyNew = {}; // busy moments drop fireworks, never counts
+  const skyTick = setInterval(() => { skyBudget = Math.min(30, skyBudget + 6); canvas.flush(); if (++skyBeat % 4 === 0 && Object.keys(skyNew).length) { emit('sky', { type: 'n', n: skyNew }); for (const k in skyNew) delete skyNew[k]; } }, 250);
   const timer = setInterval(() => {
     const t = now(); cup.tick(t);
     for (const r of rooms.values()) {
@@ -109,6 +116,7 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
     }],
     'POST forget': [1, (_, u, x) => {
       for (const t of ['chat', 'greetings', 'posts', 'likes', 'quals', 'links', 'results', 'reports']) db.run(`DELETE FROM ${t} WHERE uid=?`, u.id);
+      canvas.forget(u.id);
       db.run('DELETE FROM users WHERE id=?', u.id); x.res.setHeader('Set-Cookie', 'mh=; Path=/; Max-Age=0'); return {};
     }],
 
@@ -136,13 +144,21 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
       sealed: db.get('SELECT count(*) n FROM greetings WHERE dst=? AND opens>? AND hidden=0', u.cc, now()).n,
       sent: db.all('SELECT id,dst,text,opens FROM greetings WHERE uid=? ORDER BY id DESC LIMIT 10', u.id),
     })],
-    'GET sky': [0, () => ({ top: db.all('SELECT cc,n FROM sky ORDER BY n DESC LIMIT 5') })],
+    'GET sky': [0, () => ({ top: db.all('SELECT cc,n FROM sky ORDER BY n DESC') })],
+    'GET draw': [0, (_, u) => ({ ...canvas.state(), me: u && canvas.me(u.id) })],
+    'POST draw': [1, (b, u, x) => {
+      int(b.c, 0, PALETTE.length - 1); if (!SIZES.includes(b.w) || !Array.isArray(b.p) || b.p.length < 2 || b.p.length % 2 || b.p.length > MAX * 2) fail(400, 'range'); b.p.forEach((v, i) => int(v, 0, (i % 2 ? H : W) - 1));
+      slow('dr' + u.id, 120, 10000); return canvas.draw(u, b.c, b.w, b.p, () => limit('drt' + x.ip, 40, 60000)) ?? fail(429, 'wait');
+    }],
+    // Moderation: who drew at a point, and wiping a rectangle. A ban removes everything that player drew.
+    'GET admin/artist': [0, (b, _, x) => { if (!isAdmin(x.req, x.ip)) fail(403, 'admin'); const a = canvas.who(int(Number(b.x), 0, W - 1), int(Number(b.y), 0, H - 1)); return a ? { ...a, nick: db.get('SELECT nick FROM users WHERE id=?', a.uid)?.nick } : {}; }],
+    'POST admin/wipe': [0, (b, _, x) => { if (!isAdmin(x.req, x.ip)) fail(403, 'admin'); canvas.wipe(int(b.x0, 0, W - 1), int(b.y0, 0, H - 1), int(b.x1, 0, W - 1), int(b.y1, 0, H - 1)); return {}; }],
     'POST sky': [1, (b, u) => {
       if (![b.x, b.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1) || !['burst', 'ring', 'willow', 'heart', 'star', 'palm'].includes(b.k)) fail(400, 'input');
       if (!limit('sky' + u.id, 24, 10000)) fail(429, 'slow');
-      db.run('INSERT INTO sky(cc,n) VALUES(?,1) ON CONFLICT(cc) DO UPDATE SET n=n+1', u.cc);
+      const { n } = db.get('INSERT INTO sky(cc,n) VALUES(?,1) ON CONFLICT(cc) DO UPDATE SET n=n+1 RETURNING n', u.cc); skyNew[u.cc] = n;
       // On a crowded night only a sample is broadcast, so phones keep up.
-      if (skyBudget > 0) { skyBudget--; emit('sky', { type: 'fw', uid: u.id, cc: u.cc, x: b.x, y: b.y, k: b.k }); } return {};
+      if (skyBudget > 0) { skyBudget--; emit('sky', { type: 'fw', uid: u.id, cc: u.cc, x: b.x, y: b.y, k: b.k, n }); } return {};
     }],
     'GET arena': [0, () => ({ table: db.all('SELECT cc,pts,gold,played FROM arena ORDER BY pts DESC,gold DESC LIMIT 20'), ...arena.summary() })],
     'POST greetings': [1, (b, u) => {
@@ -237,9 +253,9 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
       return { score, right };
     }],
 
-    'GET ads': [0, () => ({ slots: Object.fromEntries(Object.entries(ads.slots).map(([k, s]) => [k, s.html ? { network: true, w: s.width, h: s.height } : { sponsor: s.sponsor, url: s.url, text: s.text }])) })],
+    'GET ads': [0, () => ({ video: ads.video?.vast ? { every: Math.max(60, Number(ads.video.every) || 150) } : null, slots: Object.fromEntries(Object.entries(ads.slots).map(([k, s]) => [k, s.html ? { network: true, w: s.width, h: s.height } : { sponsor: s.sponsor, url: s.url, text: s.text }])) })],
     'POST admin/hide': [0, (b, _, x) => { if (!isAdmin(x.req, x.ip) || !Object.hasOwn(table, b.kind)) fail(403, 'admin'); hide(b.kind, int(b.id, 1, 2 ** 40)); return {}; }],
-    'POST admin/ban': [0, (b, _, x) => { if (!isAdmin(x.req, x.ip)) fail(403, 'admin'); db.run('UPDATE users SET banned=1 WHERE id=?', String(b.uid)); arena.kick(String(b.uid)); for (const s of streams.get('beat') ?? []) if (s.uid === String(b.uid)) s.res.end(); for (const k in table) for (const m of db.all(`SELECT id FROM ${table[k]} WHERE uid=?`, String(b.uid))) hide(k, m.id); return {}; }],
+    'POST admin/ban': [0, (b, _, x) => { if (!isAdmin(x.req, x.ip)) fail(403, 'admin'); db.run('UPDATE users SET banned=1 WHERE id=?', String(b.uid)); arena.kick(String(b.uid)); canvas.erase(String(b.uid)); for (const s of streams.get('beat') ?? []) if (s.uid === String(b.uid)) s.res.end(); for (const k in table) for (const m of db.all(`SELECT id FROM ${table[k]} WHERE uid=?`, String(b.uid))) hide(k, m.id); return {}; }],
   };
 
   const readBody = req => new Promise((ok, no) => {
@@ -255,7 +271,7 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
   function stream(req, res, u, ip, chs) {
     const mine = 'u' + (u?.id ?? ip), net = 's' + ip; if (!take(net, 400)) fail(429, 'slow'); if (!take(mine, u ? 12 : 150)) { give(net); fail(429, 'slow'); }
     const allowed = chs.filter(c => {
-      if (/^(chat:GLOBAL|cup|sky|arena|match:[\w-]{1,20})$/.test(c)) return true;
+      if (/^(chat:GLOBAL|cup|sky|draw|arena|match:[\w-]{1,20})$/.test(c)) return true;
       const m = /^(chat|cc):([A-Z]{2})$/.exec(c); if (m) return isCountry(m[2]);
       if (/^room:[A-Z0-9]{5}$/.test(c)) return !!u && rooms.has(c.slice(5));
       if (/^chat:T:[A-Z0-9]{5}$/.test(c)) return !!u && rooms.get(c.slice(7))?.players.has(u.id);
@@ -276,10 +292,11 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
 
   // Link previews in WhatsApp and similar apps need the title in the HTML itself.
   function page(req, res, p) {
-    let title = `23.59 PARTY | New Year Cup ${targetYear()}`, desc = 'Count down with the whole world. Play tombala, meet 240+ countries, win the Country Cup.';
+    let title = `23.59 PARTY | New Year Cup ${targetYear()}`, desc = 'New Year Cup: the countries are competing! Count down with the whole world, play tombala and win for your country.';
     const [, k, id] = p.split('/');
     if (['t', 'tv'].includes(k)) { const r = rooms.get(id); if (r) { title = `${r.hostName} saved you a tombala card 🎱`; desc = `Table ${r.code} at 23.59 PARTY. Free, no install.`; } }
     if (k === 'sky') { title = 'One sky for the whole world 🎆'; desc = 'Launch a firework. Everyone on Earth sees it, live.'; }
+    if (k === 'draw') { title = '🎨 Draw War: draw for your country'; desc = 'One drawing for the whole world. You get the pen for 4 seconds every minute.'; }
     if (k === 'arena') { title = id === 'chain' ? '⛓️ Your country is chained together. Can you make it?' : '🌍 Country balls, 15 mini-games, one winner'; desc = 'Play for your country or team up with friends. Free, in the browser, no install.'; const r = id === 'r' && arena.rooms.get(p.split('/')[3]), h = r?.priv && r.members.get(r.host)?.user.nick; if (h) title = r.mode === 'crew' ? `⛓️ ${h} wants you on the team` : `⚔️ ${h} challenges you`; }
     if (['gift', 'knowme'].includes(k) && id) {
       const l = db.get('SELECT body FROM links WHERE id=? AND kind=?', id, k), b = l && JSON.parse(l.body);
@@ -302,6 +319,9 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
         if (!limit('api' + ip, 6000, 60000)) fail(429, 'slow');
         const u = userOf(req); if (u?.banned) fail(403, 'banned');
         if (p === '/api/stream') return stream(req, res, u, ip, (url.searchParams.get('ch') ?? '').split(','));
+        if (p === '/api/draw/image') { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'Content-Length': canvas.image.length }); return res.end(req.method === 'HEAD' ? undefined : canvas.image); }
+        const tile = /^\/api\/draw\/tile\/(\d{1,3})$/.exec(p)?.[1];
+        if (tile) { if (+tile >= W * H / T / T) fail(404, 'route'); const im = canvas.picture(+tile); res.writeHead(200, { 'Content-Type': im ? 'image/png' : 'text/plain', 'Cache-Control': 'no-store', 'X-V': im?.v ?? canvas.v, 'Content-Length': im?.png.length ?? 0 }); return res.end(req.method === 'HEAD' ? undefined : im?.png); }
         const key = `${req.method} ${p.slice(5)}`; if (!Object.hasOwn(api, key)) fail(404, 'route');
         const [auth, fn] = api[key]; if (auth && !u) fail(401, 'join');
         if (req.method === 'POST' && !req.headers['content-type']?.startsWith('application/json')) fail(415, 'json');
@@ -309,11 +329,20 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
         for (const v of Object.values(body)) if (v && typeof v === 'object' && !Array.isArray(v)) fail(400, 'input');
         return send(200, fn(body, u, { req, res, ip, secure: trust && req.headers['x-forwarded-proto'] === 'https' }));
       }
+      if (p === '/ad/video' && ads.video?.vast) {
+        // Our own player: it may fetch ad data and media from anywhere, but runs no script except /vast.js.
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store', 'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src ${AD_SRC}; media-src ${AD_SRC}; img-src ${AD_SRC}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` });
+        return res.end(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain;cursor:pointer}</style><body data-vast="${String(ads.video.vast).replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`)}"><video playsinline></video><script src="/vast.js"></script>`);
+      }
       if (p.startsWith('/ad/')) {
         const s = Object.hasOwn(ads.slots, p.slice(4)) ? ads.slots[p.slice(4)] : null; if (!s?.html) { res.writeHead(404); return res.end(); }
         // Third-party ad code runs in an opaque origin: it cannot read this site's cookies or page.
         res.writeHead(200, { 'Content-Type': MIME['.html'], 'Content-Security-Policy': "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'" });
         return res.end(`<!doctype html><meta charset="utf-8"><style>body{margin:0;display:grid;place-items:center}</style>${s.html}`);
+      }
+      if (p === '/visits.json' || p === '/visits.svg') {
+        const svg = p.endsWith('svg'); res.writeHead(200, { 'Content-Type': svg ? 'image/svg+xml' : 'application/json', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' });
+        return res.end(req.method === 'HEAD' ? undefined : svg ? badge(visits().visits) : JSON.stringify(visits()));
       }
       if (p === '/ads.txt') { res.writeHead(ads.adsTxt ? 200 : 404, { 'Content-Type': 'text/plain' }); return res.end(ads.adsTxt ?? ''); }
       const f = path.join(PUB, path.normalize(p));
@@ -341,10 +370,11 @@ export function createApp({ dbPath = path.join(ROOT, 'var/midnighthop.db'), inte
     if (!u || u.banned || !limit('ws' + u.id, 30, 60000) || !take('w' + ip, 200)) return socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
     socket.on('close', () => give('w' + ip)); accept(req, socket, head, ws => arena.connect(ws, { id: u.id, nick: u.nick, cc: u.cc }));
   });
-  return { server, db, rooms, cup, arena, close() { arena.close(); clearInterval(skyTick); clearInterval(timer); clearInterval(beat); server.closeAllConnections(); server.close(); db.close(); } };
+  return { server, db, rooms, cup, arena, close() { arena.close(); clearInterval(skyTick); canvas.close(); clearInterval(timer); clearInterval(beat); server.closeAllConnections(); server.close(); db.close(); } };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4027);
-  createApp().server.listen(port, () => console.log(`23.59 PARTY on http://localhost:${port}`));
+  const app = createApp(); app.server.listen(port, () => console.log(`23.59 PARTY on http://localhost:${port}`));
+  for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { app.close(); process.exit(0); });
 }

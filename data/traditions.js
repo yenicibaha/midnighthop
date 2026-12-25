@@ -67,3 +67,5 @@ export const TRADITIONS = {
   CZ: { hi: 'Šťastný nový rok', game: 'fortune', items: [
     { tag: 'apple', text: ['An apple is cut in half: a star-shaped core means health', 'Elma ikiye kesilir: yıldız şeklindeki çekirdek sağlık demektir'] }] },
 };
+// Every tradition gets a number: translations list them in this order.
+Object.values(TRADITIONS).flatMap(c => c.items).forEach((x, n) => { x.n = n; });

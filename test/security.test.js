@@ -31,7 +31,7 @@ test('session cookie: HttpOnly, SameSite, Secure behind HTTPS; forged and inject
 });
 test('injection and odd types never reach SQL or crash the server', async t => {
   const { base } = await boot(t), a = await join(base, 'Ayla', 'TR'), odd = [null, {}, [], 1e99, -1, 'x\0y', "'; DROP TABLE users;--", '__proto__', true, { toString: 'x' }];
-  const posts = ['chat', 'report', 'sky', 'greetings', 'posts', 'like', 'room/create', 'room/join', 'room/cards', 'room/control', 'room/claim', 'cup/checkin', 'match/answer', 'qualify/answer', 'link', 'link/answer', 'admin/hide', 'admin/ban', 'join'], keys = ['room', 'text', 'kind', 'id', 'x', 'y', 'k', 'to', 'messages', 'speed', 'code', 'n', 'do', 'i', 'choice', 'answers', 'uid', 'nick', 'cc', 'age'];
+  const posts = ['chat', 'report', 'sky', 'draw', 'admin/wipe', 'greetings', 'posts', 'like', 'room/create', 'room/join', 'room/cards', 'room/control', 'room/claim', 'cup/checkin', 'match/answer', 'qualify/answer', 'link', 'link/answer', 'admin/hide', 'admin/ban', 'join'], keys = ['room', 'text', 'kind', 'id', 'x', 'y', 'k', 'c', 'w', 'p', 'x0', 'to', 'messages', 'speed', 'code', 'n', 'do', 'i', 'choice', 'answers', 'uid', 'nick', 'cc', 'age'];
   const jobs = []; for (const p of posts) for (const v of odd) jobs.push(a(p, Object.fromEntries(keys.map(k => [k, v]))).then(r => [p, v, r.s]));
   for (const p of ['chat', 'room', 'match', 'link', 'posts', 'guess']) for (const v of ["' OR 1=1--", '%00', '__proto__', '[]']) jobs.push(a(`${p}?id=${encodeURIComponent(v)}&room=${encodeURIComponent(v)}&code=${encodeURIComponent(v)}&cc=${encodeURIComponent(v)}&sort=${encodeURIComponent(v)}`).then(r => [p, v, r.s]));
   for (const b of ['{', '[]', 'null', '"x"', '1']) jobs.push(a('chat', b).then(r => ['raw', b, r.s]));

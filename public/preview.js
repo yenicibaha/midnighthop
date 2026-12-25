@@ -1,5 +1,6 @@
 // Live 3D bot-match preview on hover over Arena game cards (one WebGL context at a time).
 import { t } from './i18n.js';
+import { FLAT } from './preview2d.js';
 
 const canHover = () => matchMedia('(hover:hover)').matches;
 const TEAMS = ['TR', 'JP', 'BR'];
@@ -23,6 +24,11 @@ export function mountPreviews(root) {
 
   const start = async (el, game) => {
     const id = ++seq;
+    if (FLAT[game]) {
+      const host = el.querySelector('.pic') ?? el, cv = document.createElement('canvas'), badge = document.createElement('span');
+      cv.className = 'prev'; badge.className = 'pbadge'; badge.textContent = t('prevLive'); host.append(cv, badge); el.classList.add('previewing');
+      active = { el, cv, badge, raf: 0, st: { off: FLAT[game](cv) } }; requestAnimationFrame(() => cv.classList.add('on')); return;
+    }
     let Stage, Match, GAMES;
     try {
       const [sc, gm] = await load();

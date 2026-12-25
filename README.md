@@ -1,11 +1,14 @@
 # 23.59 PARTY
+
+[![visits](https://2359.party/visits.svg)](https://2359.party)
+
 **New Year Cup** · [2359.party](https://2359.party)
 
 **Pick your country. Hop into 2027 together.**
 
 ![Chained country balls crossing a snowy course](public/covers/chain.webp)
 
-A New Year's Eve party that runs in the browser. Play for your country or team up with friends: race chained together, play tombala with secret messages, watch midnight move across a live 3D globe and set off fireworks that everyone sees. English and Turkish, phone and desktop, no sign-up and no download.
+A New Year's Eve party that runs in the browser. Play for your country or team up with friends: race chained together, play tombala with secret messages, watch midnight move across a live 3D globe and set off fireworks that everyone sees. Eleven languages: English, Turkish, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Russian and Indonesian, phone and desktop, no sign-up and no download.
 
 > **Status:** version 0.1, live at [2359.party](https://2359.party). Tested with automated players, not yet with a large real crowd.
 
@@ -16,7 +19,8 @@ A New Year's Eve party that runs in the browser. Play for your country or team u
 |---|---|
 | **Country Arena** | 15 live multiplayer mini-games, for your country, with a crew of friends or one side against another, with team and match chat: Chained Balls, Chained Bridge, Snow Slope, Cracking Ice, sleds, sumo, hockey, snowballs and more |
 | **Tombala Night** | Live tables of up to 60 players, a TV view, and messages that open when someone wins a row |
-| **Shared sky** | One fireworks sky for everyone on the site |
+| **Shared sky** | One fireworks sky for everyone on the site, with a live count per country |
+| **Draw War** | One shared drawing for the whole site, with a normal pen, four sizes and an eraser. Each player draws freely for 4 seconds a minute; the paper is 11,000 × 7,000 px with a mini-map, and countries are ranked by the area they hold |
 | **Live globe** | Real day and night, with a countdown for your own time zone |
 | **Country Cup** | Quiz qualifiers pick five starters and five substitutes per country, then live matches |
 | **Around the world** | Country rooms, traditions, and notes that stay sealed until midnight arrives there |
@@ -67,6 +71,8 @@ Plain Node.js (`node:http`, `node:sqlite`), a small WebSocket layer, server-sent
 ## Ads
 Copy `ads.example.json` to `ads.json` and restart. Slots: `home`, `world`, `tombala`, `game`, `cup`. A slot takes either a sponsor (`sponsor`, `text`, `url`) or a network banner snippet (`html`, `width`, `height`). Network code runs in a sandboxed frame and only after the visitor agrees. Unconfigured slots show an invite prompt. AdSense does not work inside this sandbox and needs its own integration.
 
+`video.vast` turns on a full-screen video between games: a VAST tag address from the ad network, shown after the visitor agrees, at most once every `video.every` seconds (default 150, minimum 60), with a skip button. The player (`public/vast.js`) loads ad data and media only and never runs ad scripts, so VPAID ads are ignored. If no ad arrives within 5 seconds the game continues.
+
 ## Deploy
 Run exactly one instance with a persistent disk mounted at `var/`: live events, arena matches and open tombala tables are held in memory, everything else in SQLite. A restart ends running games.
 
@@ -74,6 +80,9 @@ Run exactly one instance with a persistent disk mounted at `var/`: live events, 
 
 ## Campaign links
 Add `?k=word` (a-z, 0-9, dash) to any link. The site keeps daily totals of visits and joins per word, not tied to a person. Links shared by players carry `?k=share`. Read them with `GET /api/admin/stats`.
+
+## Visit counter
+`/visits.json` returns public totals (`visits`, `players`, `since`) and `/visits.svg` is the same number as a badge, both refreshed at most once a minute. A visit is one browser tab session; bots that do not run scripts are not counted. Daily and per-link numbers stay behind the admin token.
 
 ## Security
 Report problems privately, see [SECURITY.md](SECURITY.md). Please do not open a public issue for a vulnerability.
@@ -101,6 +110,8 @@ Game covers in `public/covers/` are shots of the real 3D scenes. After changing 
 The same tool makes promo pictures at `/promo` and its video frames at `/promo?video=tr` or `en` (saved to `$FRAMES`, joined with ffmpeg at 30 fps). Short ads: `/promo?ads=all&lang=tr`, slogan cards: `/promo?cards=1`, phone posters: `/promo?only=posters`. `node tools/music.mjs <dir>` writes their original soundtrack.
 
 ## Globe data
+`public/i18n.js` holds English and Turkish side by side; every other language is one file in `public/lang/`, loaded only when used. The site follows the browser's language and visitors can switch. `test/i18n.test.js` fails if a language misses a text or a placeholder. The translations have not been reviewed by native speakers yet; corrections are welcome.
+
 `public/land.js` is a hand-drawn coarse outline. `public/cities.js` comes from the public-domain tz database: rerun `node tools/make-cities.mjs <year>` each year.
 
 ## Moderation

@@ -11,3 +11,7 @@ test('no private file is tracked', { skip: !files.length }, () => assert.deepEqu
 test('no key, personal address or home folder in tracked text', { skip: !files.length }, () => {
   const hits = []; for (const f of files) { if (f === 'test/repo.test.js' || /\.(png|webp|jpg)$/.test(f) || !fs.existsSync(root + f)) continue; const s = fs.readFileSync(root + f, 'utf8'); for (const r of LEAKS) if (r.test(s)) hits.push(`${f}: ${r.source.slice(0, 24)}`); } assert.deepEqual(hits, []);
 });
+
+test('every browser script parses', () => {
+  for (const f of fs.readdirSync(new URL('../public/', import.meta.url)).filter(f => f.endsWith('.js'))) execFileSync(process.execPath, ['--input-type=module', '--check'], { input: fs.readFileSync(new URL('../public/' + f, import.meta.url)), stdio: ['pipe', 'ignore', 'pipe'] });
+});
