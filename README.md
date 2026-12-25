@@ -1,12 +1,10 @@
-# 23.59 PARTY
+<p align="center"><img src="docs/cover.png" alt="23.59 PARTY, New Year Cup: 15 live multiplayer games and midnight on a 3D globe"></p>
 
-[![visits](https://2359.party/visits.svg)](https://2359.party)
+<p align="center"><b>Pick your country. Hop into 2027 together.</b></p>
 
-**New Year Cup** · [2359.party](https://2359.party)
+<p align="center"><a href="https://2359.party">Play</a> · <a href="#what-is-inside">What is inside</a> · <a href="#quick-start">Quick start</a> · <a href="#how-it-is-built">How it is built</a> · <a href="#security">Security</a></p>
 
-**Pick your country. Hop into 2027 together.**
-
-![Chained country balls crossing a snowy course](public/covers/chain.webp)
+<p align="center"><a href="https://2359.party"><img src="https://2359.party/visits.svg" alt="visits"></a></p>
 
 A New Year's Eve party that runs in the browser. Play for your country or team up with friends: race chained together, play tombala with secret messages, watch midnight move across a live 3D globe and set off fireworks that everyone sees. Eleven languages: English, Turkish, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Russian and Indonesian, phone and desktop, no sign-up and no download.
 
@@ -30,6 +28,9 @@ A New Year's Eve party that runs in the browser. Play for your country or team u
 <img src="public/covers/bridge.webp" width="32%" alt="Chained Bridge">
 <img src="public/covers/melt.webp" width="32%" alt="Cracking Ice">
 <img src="public/covers/tombala.webp" width="32%" alt="Tombala Night">
+<img src="public/covers/chain.webp" width="32%" alt="Chained Balls">
+<img src="public/covers/cup.webp" width="32%" alt="Country Cup">
+<img src="public/covers/draw.webp" width="32%" alt="Draw War">
 </p>
 
 ## Quick start
